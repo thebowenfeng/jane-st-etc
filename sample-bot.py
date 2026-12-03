@@ -195,6 +195,7 @@ def main():
                                                   size=message['buy'][0][1])
                         bond_limit -= message['buy'][0][1]
                         print(f"Sold BOND at {best_bond_buy}. Quantity: {message['buy'][0][1]}")
+            '''
 
             elif message["symbol"] == "VALBZ":
                 last_valbz_ask = best_price('sell')
@@ -245,6 +246,8 @@ def main():
                     valbz_limit += last_valbz_ask_quantity
                     valbz_spent += last_valbz_ask * last_valbz_ask_quantity
                     order_id += 1
+                    exchange.send_add_message(order_id=order_id, symbol="VALE", dir=Dir.SELL, price=last_vale_buy, size=last_vale_quantity)
+                    print(f"Bought VALBZ at {last_valbz_ask} : {last_valbz_quantity}. Sold VALE at {last_vale_buy} : {last_vale_quantity}")
                     exchange.send_add_message(order_id=order_id, symbol="VALE", dir=Dir.SELL, price=last_vale_buy, size=last_vale_buy_quantity)
                     vale_limit -= last_vale_buy_quantity
                     vale_sold += last_vale_buy * last_vale_buy_quantity
