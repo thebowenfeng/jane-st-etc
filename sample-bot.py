@@ -21,7 +21,7 @@ team_name = "TENTHOUSANDPERCENTLOSS"
 # but feel free to change/remove/edit/update any of it as you'd like. If you
 # have any questions about the starter code, or what to do next, please ask us!
 #
-# To help you get started, the sample code below tries to buy BOND for a low
+# To help you get started, the sample code below tries to buy GS for a low
 # price, and it prints the current prices for VALE every second. The sample
 # code is intended to be a working example, but it needs some improvement
 # before it will start making good trades!
@@ -32,6 +32,13 @@ def main():
 
     exchange = ExchangeConnection(args=args)
 
+    # Data will be structured as [bid, ask, spread, fee]
+    data = {"BOND" : [], "VALBZ": [], "VALE" : [], "GS" : [], "MS": [], "WFC": [], "XLF" : []}
+    buy_data = {"BOND": [], "VALBZ": [], "VALE": [], "GS": [], "MS": [], "WFC": [], "XLF": []}
+
+    # Stored previous successful orders, structured as [price, ] --------------------------------------------------------------------
+    orders = {"BOND": [], "GS": [], "MS": [], "WFC": []}
+
     # Store and print the "hello" message received from the exchange. This
     # contains useful information about your positions. Normally you start with
     # all positions at zero, but if you reconnect during a round, you might
@@ -39,16 +46,22 @@ def main():
     hello_message = exchange.read_message()
     print("First message from exchange:", hello_message)
 
-    # Send an order for BOND at a good price, but it is low enough that it is
+
+
+    # Send an order for GS at a good price, but it is low enough that it is
     # unlikely it will be traded against. Maybe there is a better price to
     # pick? Also, you will need to send more orders over time.
+
     # exchange.send_add_message(order_id=1, symbol="BOND", dir=Dir.BUY, price=990, size=1)
 
     # Set up some variables to track the bid and ask price of a symbol. Right
     # now this doesn't track much information, but it's enough to get a sense
     # of the VALE market.
+
     vale_bid_price, vale_ask_price = None, None
     bond_bid, bond_ask = None, None
+    first_gs = True
+
     vale_last_print_time = time.time()
 
     # Here is the main loop of the program. It will continue to read and
@@ -64,13 +77,28 @@ def main():
     # cause a feedback loop where your bot's messages will quickly be
     # rate-limited and ignored. Please, don't do that!
     order_id = 0
+    bond_limit = 0
+    valbz_limit = 0
+    vale_limit = 0
+
     last_valbz_ask = None
-    last_valbz_quantity = 0
+    last_valbz_ask_quantity = None
     last_vale_buy = None
-    last_vale_quantity = 0
+    last_vale_buy_quantity = None
+
+    last_valbz_buy = 0
+    last_valbz_buy_quantity = 0
+    last_vale_ask = 0
+    last_vale_ask_quantity = 0
+
+    valbz_spent = 0
+    vale_sold = 0
+
+    vale_orders = []
+
     while True:
         message = exchange.read_message()
-
+        
         # Some of the message types below happen infrequently and contain
         # important information to help you understand what your bot is doing,
         # so they are printed in full. We recommend not always printing every
@@ -87,11 +115,62 @@ def main():
         elif message["type"] == "fill":
             print(message)
         elif message["type"] == "book":
-            # Sell VALBZ buy VALE
+            '''
+            def fair_value(stock_name):
+                if (message["type"] == "book" and message["symbol"] == stock_name):
+                   return float(message["sell"][0][0] + message["buy"][0][0]) / 2.0
 
+            # Get the fair value for each individual component and etf
+            BOND_fair_val = fair_value("BOND")
+            GS_fair_val = fair_value("GS")
+            MS_fair_val = fair_value("MS")
+            WFC_fair_val = fair_value("WFC")
+            ETF_fair_val = 0.3 * BOND_fair_val + 0.2 * GS_fair_val + 0.3 * MS_fair_val + 0.2 * WFC_fair_val
+            '''
+            '''
+                # ------------------------------------------
+                # df previous 50 orders
+                # grab all the available records
+            def moving_average(side, stock_name):
+                time_period = 50
+                sum = 0
+                counter = 0
+                if (message["type"] == "trade" and message["symbol"] == stock_name):
+                    sum += message["price"]
+                    counter += 1
+                    if (counter == time_period):
+                        return sum/time_period
+            '''
             def best_price(side):
                 if message[side]:
                     return message[side][0][0]
+                else:
+                    return 0
+            
+            def add_data():
+                bid_price = best_price("buy")
+                ask_price = best_price("sell")
+                if bid_price == None or ask_price == None:
+                    spread = -1
+                else:
+                    spread = bid_price - ask_price
+
+                if message["symbol"] == "VALE":
+                    fee = 10
+                if message["symbol"] == "XLF":
+                    fee = 100
+                else:
+                    fee = 0
+                data[message["symbol"]].append([bid_price, ask_price, spread, fee])
+
+            add_data()
+
+            if message["symbol"] == "VALE":
+                fee = 10
+            if message["symbol"] == "XLF":
+                fee = 100
+            else:
+                fee = 0
 
             if message["symbol"] == "BOND":
                 best_bond_ask = best_price("sell")
@@ -101,38 +180,150 @@ def main():
 
                 if now > vale_last_print_time + 1:
                     vale_last_print_time = now
-                    if best_bond_ask is not None and best_bond_ask < 1000:
+
+                    if best_bond_ask is not None and best_bond_ask < 1000 and bond_limit < 100:
                         order_id += 1
                         print(f"BOND stock at {best_bond_ask}. Quantity: {message['sell'][0][1]}")
                         exchange.send_add_message(order_id=order_id, symbol="BOND", dir=Dir.BUY, price=best_bond_ask, size=message['sell'][0][1])
+                        bond_limit += message['sell'][0][1]
                         print(f"Bought BOND at {best_bond_ask}. Quantity: {message['sell'][0][1]}")
 
-                    if best_bond_buy is not None and best_bond_buy >= 1000:
+                    if best_bond_buy is not None and best_bond_buy > 1000 and bond_limit > -100:
                         order_id += 1
                         print(f"Selling BOND stock at {best_bond_buy}. Quantity: {message['buy'][0][1]}")
                         exchange.send_add_message(order_id=order_id, symbol="BOND", dir=Dir.SELL, price=best_bond_buy,
                                                   size=message['buy'][0][1])
+                        bond_limit -= message['buy'][0][1]
                         print(f"Sold BOND at {best_bond_buy}. Quantity: {message['buy'][0][1]}")
             '''
+
             elif message["symbol"] == "VALBZ":
                 last_valbz_ask = best_price('sell')
-                last_valbz_quantity = message['sell'][0][1]
-                print(message['sell'][0])
+                last_valbz_ask_quantity = message['sell'][0][1] if message['sell'] else 0
+                last_valbz_buy = best_price('buy')
+                last_valbz_buy_quantity = message['buy'][0][1] if message['buy'] else 0
             elif message["symbol"] == "VALE":
                 last_vale_buy = best_price('buy')
-                last_vale_quantity = message['buy'][0][1]
+                last_vale_buy_quantity = message['buy'][0][1] if message['buy'] else 0
+                last_vale_ask = best_price('sell')
+                last_vale_ask_quantity = message['sell'][0][1] if message['sell'] else 0
 
-            if last_valbz_ask is not None and last_vale_buy is not None and last_valbz_ask < last_vale_buy:
-                profit = last_vale_buy * last_vale_quantity - last_valbz_ask * last_valbz_quantity
-                if profit > 10:
+            '''
+            if last_valbz_ask is not None and last_vale_buy is not None:
+                price_diff = last_vale_buy - last_valbz_ask
+                transact = True
+                if valbz_limit + last_valbz_ask_quantity > 9:
+                    transact = False
                     order_id += 1
-                    print(f"VALBZ at {last_valbz_ask}, VALE at {last_vale_buy}.")
-                    exchange.send_add_message(order_id=order_id, symbol="VALBZ", dir=Dir.BUY, price=last_valbz_ask, size=last_valbz_quantity)
+
+                    if last_valbz_buy_quantity > 9:
+                        curr_valbz_sell = 9
+                    else:
+                        curr_valbz_sell = last_valbz_buy_quantity
+
+                    if last_valbz_buy * curr_valbz_sell > valbz_spent + 10:
+                        exchange.send_add_message(order_id=order_id, symbol="VALBZ", dir=Dir.SELL, price=last_valbz_buy, size=curr_valbz_sell)
+                        valbz_limit -= last_valbz_buy_quantity
+                        valbz_spent = 0
+
+                if vale_limit - last_vale_buy_quantity < -9:
+                    transact = False
+                    order_id += 1
+
+                    if last_vale_ask_quantity > 9:
+                        curr_vale_buy = 9
+                    else:
+                        curr_vale_buy = last_vale_ask_quantity
+
+                    if vale_sold > last_vale_ask * curr_vale_buy + 10:
+                        exchange.send_add_message(order_id=order_id, symbol="VALE", dir=Dir.BUY, price=last_vale_ask, size=curr_vale_buy)
+                        vale_limit += last_vale_ask_quantity
+                        vale_sold = 0
+
+                if price_diff > 0 and transact and last_valbz_ask_quantity < 10 and last_vale_buy_quantity < 10:
+                    order_id += 1
+                    exchange.send_add_message(order_id=order_id, symbol="VALBZ", dir=Dir.BUY, price=last_valbz_ask, size=last_valbz_ask_quantity)
+                    valbz_limit += last_valbz_ask_quantity
+                    valbz_spent += last_valbz_ask * last_valbz_ask_quantity
                     order_id += 1
                     exchange.send_add_message(order_id=order_id, symbol="VALE", dir=Dir.SELL, price=last_vale_buy, size=last_vale_quantity)
                     print(f"Bought VALBZ at {last_valbz_ask} : {last_valbz_quantity}. Sold VALE at {last_vale_buy} : {last_vale_quantity}")
+                    exchange.send_add_message(order_id=order_id, symbol="VALE", dir=Dir.SELL, price=last_vale_buy, size=last_vale_buy_quantity)
+                    vale_limit -= last_vale_buy_quantity
+                    vale_sold += last_vale_buy * last_vale_buy_quantity
+
+                    print(f"Bought VALBZ at {last_valbz_ask} for {last_valbz_ask_quantity}. Sold VALE at {last_vale_buy} for {last_vale_buy_quantity}")
             '''
 
+            '''
+            if last_valbz_ask is not None and last_vale_buy is not None and last_valbz_ask < last_vale_buy:
+                price_diff = last_vale_buy - last_valbz_ask
+                buy_amount = last_valbz_ask * last_valbz_ask_quantity
+                sell_amount = last_vale_buy * last_vale_buy_quantity
+                profit = sell_amount - buy_amount
+                convert_profit = price_diff * last_valbz_ask_quantity - 10
+                if buy_amount < 20000:
+                    print(f"VALBZ at {last_valbz_ask}, VALE at {last_vale_buy}.")
+                    if profit > convert_profit:
+                        order_id += 1
+                        if valbz_limit + last_valbz_ask_quantity > 10:
+                            convert_vale_quantity = valbz_limit + last_valbz_ask_quantity - 10
+                            curr_valbz_ask_quantity = 10 - valbz_limit
+                            order_id += 1
+                            exchange.send_convert_message(order_id=order_id, symbol="VALE", dir=Dir.BUY, size=convert_vale_quantity)
+                            order_id += 1
+                            exchange.send_add_message(order_id=order_id, symbol="VALE", dir=Dir.SELL, price=last_vale_buy, size=convert_vale_quantity)
+                            print(f"Converted {convert_vale_quantity} VALBZ to {convert_vale_quantity} VALE and sold")
+                        else:
+                            curr_valbz_ask_quantity = last_valbz_ask_quantity
+
+                        if vale_limit + last_vale_buy_quantity > 10:
+                            print(vale_orders)
+                            for order_id in vale_orders:
+                                exchange.send_cancel_message(order_id=order_id)
+                                print(f"Cancel order {order_id}")
+
+                            vale_orders = []
+                            vale_limit = 0
+                            print(f"Resold VALE orders")
+                        else:
+                            exchange.send_add_message(order_id=order_id, symbol="VALBZ", dir=Dir.BUY,
+                                                      price=last_valbz_ask, size=curr_valbz_ask_quantity)
+                            valbz_limit += curr_valbz_ask_quantity
+                            print(f"Bought VALBZ at {last_valbz_ask} : {last_valbz_ask_quantity}. ")
+                            
+                            curr_vale_buy_quantity = last_vale_buy_quantity
+                            order_id += 1
+                            exchange.send_add_message(order_id=order_id, symbol="VALE", dir=Dir.SELL, price=last_vale_buy, size=curr_vale_buy_quantity)
+                            vale_limit += last_vale_buy_quantity
+                            vale_orders.append(order_id)
+                            print(f"Sold VALE at {last_vale_buy} : {last_vale_buy_quantity}")
+                    else:
+                        if vale_limit + last_vale_buy_quantity <= 10:
+                            order_id += 1
+                            exchange.send_add_message(order_id=order_id, symbol="VALBZ", dir=Dir.BUY, size=last_valbz_ask_quantity, price=last_valbz_ask)
+                            order_id += 1
+                            exchange.send_convert_message(order_id=order_id, symbol="VALE", dir=Dir.BUY, size=last_valbz_ask_quantity)
+
+                            if vale_limit + last_vale_buy_quantity > 10:
+                                print(vale_orders)
+                                for order_id in vale_orders:
+                                    exchange.send_cancel_message(order_id=order_id)
+                                    print(f"Cancel order {order_id}")
+
+                                vale_orders = []
+                                vale_limit = 0
+                                print(f"Resold VALE orders")
+                            else:
+                                order_id += 1
+                                exchange.send_add_message(order_id=order_id, symbol="VALE", dir=Dir.SELL, price=last_vale_buy, size=last_valbz_ask_quantity)
+
+                            vale_limit += last_valbz_ask_quantity
+                            vale_orders.append(order_id)
+                            print(f"Converted {last_valbz_ask_quantity} VALBZ to {last_valbz_ask_quantity} VALE and sold")
+                '''
+        # with open("data.txt", "a") as file:
+            # file.write(str(data) + "\n")
 
 
 # ~~~~~============== PROVIDED CODE ==============~~~~~
