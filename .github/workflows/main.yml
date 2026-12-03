@@ -1,0 +1,23 @@
+name: No-op
+run-name: No-op ${{ inputs.result || 'success' }} on ${{ github.ref_name }}
+
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      result:
+        description: How the run should finish
+        type: choice
+        options: [success, failure]
+        default: success
+
+jobs:
+  noop:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Stay in progress for a minute
+        run: sleep 60
+      - name: Finish
+        run: |
+          echo "No-op run"
+          [ "${{ inputs.result }}" != "failure" ]
