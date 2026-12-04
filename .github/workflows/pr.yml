@@ -1,0 +1,38 @@
+name: Open approval trigger test PR
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Branch the test PR merges into
+        required: true
+        default: main
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  open-test-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.base }}
+
+      - name: Push a throwaway branch and open a PR as github-actions[bot]
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ inputs.base }}
+        run: |
+          branch="test/STEX-487-approval-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          echo "Approval trigger test, run ${GITHUB_RUN_ID} at $(date -u +%FT%TZ)" > approval-trigger-test.txt
+          git add approval-trigger-test.txt
+          git commit -m "STEX-487 approval trigger test"
+          git push origin "$branch"
+          gh pr create --base "$BASE" --head "$branch" \
+            --title "STEX-487 approval trigger test ${GITHUB_RUN_ID}" \
+            --body "Throwaway PR for testing the Automation approval status changed trigger. Review it, then close it and delete the branch."
